@@ -1,142 +1,93 @@
 # Massive Dashboard
 
-SvelteKit dashboard for the Massive.com Stocks and Economy APIs. The app is protected by a generic OpenID Connect provider, uses PostgreSQL through Drizzle, and exposes an admin-only interface for market status, movers, snapshots, tickers, filings, fundamentals, corporate actions, news, ticker detail pages, and economy pages (treasury yields, inflation, inflation expectations, labor market).
+[Quick Start](#quick-start) · [Environment](#environment) · [Commands](#commands) · [Authentication Setup](#authentication-setup) · [Coolify Deployment](#coolify-deployment) · [Agent Instructions][agents]
 
-## Stack
+Admin-only SvelteKit dashboard for Massive.com Stocks and Economy APIs, protected by confidential OpenID Connect authentication and PostgreSQL-backed sessions. Covers market status, movers, snapshots, tickers, SEC filings, fundamentals, corporate actions, news, and macro economy indicators.
 
-- SvelteKit with `@sveltejs/adapter-node`
-- Svelte 5, Tailwind CSS, shadcn-svelte, and `@lucide/svelte`
-- PostgreSQL, Drizzle ORM, and Drizzle Kit migrations
-- Generic confidential OpenID Connect client with server-side application sessions
-- Massive.com Stocks and Economy APIs
-- Vitest, svelte-check, ESLint, and Prettier
+## Quick Start
+
+Requires Node `26.x`, `pnpm`, Podman (or another PostgreSQL 18 instance), a Massive.com API key, and a confidential OIDC client.
+
+1. Install dependencies and create `.env` from `.env.example`:
+
+   ```bash
+   pnpm install
+   cp .env.example .env
+   ```
+
+2. Fill in `.env` (see [Environment](#environment)), then start the local PostgreSQL container:
+
+   ```bash
+   podman run \
+     --name postgres-sveltekit \
+     --env-file .env \
+     --publish 5432:5432 \
+     --volume postgres-sveltekit-data:/var/lib/postgresql/data \
+     --detach \
+     postgres:18-alpine
+   ```
+
+3. Apply database migrations and start the development server:
+
+   ```bash
+   pnpm db:migrate
+   pnpm dev
+   ```
 
 ## Environment
 
-Create `.env` from `.env.example` and fill in the deployment-specific values:
+All six variables below are required; there are no optional environment variables.
 
-```bash
-DATABASE_URL="postgres://user:password@host:5432/db-name"
-MASSIVE_API_KEY="your-massive-api-key"
-ORIGIN="https://stocks.example.com"
-OIDC_ISSUER="https://identity.example.com/application/o/massive-dashboard/"
-OIDC_CLIENT_ID="massive-dashboard"
-OIDC_CLIENT_SECRET="provider-issued-client-secret"
-```
+| Variable             | Required | Description                                           | Example                                                         |
+| -------------------- | -------- | ----------------------------------------------------- | --------------------------------------------------------------- |
+| `DATABASE_URL`       | Yes      | PostgreSQL connection string                          | `postgres://user:password@host:5432/db-name`                    |
+| `MASSIVE_API_KEY`    | Yes      | Massive.com API key                                   | `your-massive-api-key`                                          |
+| `ORIGIN`             | Yes      | Public HTTPS origin (`http://localhost:5173` locally) | `https://stocks.example.com`                                    |
+| `OIDC_ISSUER`        | Yes      | OIDC issuer URL for provider discovery                | `https://identity.example.com/application/o/massive-dashboard/` |
+| `OIDC_CLIENT_ID`     | Yes      | Confidential OIDC client identifier                   | `massive-dashboard`                                             |
+| `OIDC_CLIENT_SECRET` | Yes      | Provider-issued OIDC client secret                    | `provider-issued-client-secret`                                 |
 
-Required variables are `DATABASE_URL`, `MASSIVE_API_KEY`, `ORIGIN`, `OIDC_ISSUER`, `OIDC_CLIENT_ID`, and `OIDC_CLIENT_SECRET`. No other authentication variables are used.
+## Commands
+
+| Command            | Purpose                                                            |
+| ------------------ | ------------------------------------------------------------------ |
+| `pnpm dev`         | Start the Vite development server                                  |
+| `pnpm check`       | Compile Paraglide messages, sync SvelteKit, and run `svelte-check` |
+| `pnpm lint`        | Run Prettier check and ESLint                                      |
+| `pnpm format`      | Format files with Prettier                                         |
+| `pnpm test`        | Run Vitest unit tests                                              |
+| `pnpm build`       | Build the production Node server into `build/`                     |
+| `pnpm preview`     | Preview the production build locally                               |
+| `pnpm db:generate` | Generate Drizzle schema migrations                                 |
+| `pnpm db:migrate`  | Apply Drizzle migrations                                           |
+| `pnpm db:push`     | Push schema directly to PostgreSQL                                 |
+| `pnpm db:studio`   | Open Drizzle Studio                                                |
 
 ## Authentication Setup
 
-Massive Dashboard first presents its own sign-in screen, then starts an OIDC Authorization Code flow with PKCE S256 when the user continues. Users authenticate at the provider, return to the callback URL, and the app creates only a server-side opaque app session from the ID token.
+Massive Dashboard shows its own sign-in screen and initiates an OIDC Authorization Code flow with PKCE `S256` when the user continues.
 
-- Public Client: Off
-- Callback URL: `/auth/callback`
-- Logout Callback URL: `/auth/logged-out`
-- Auth env vars required: `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `ORIGIN` (see [Environment](#environment))
-- Auth env vars optional: none
+| Setting                | Value                                                           |
+| ---------------------- | --------------------------------------------------------------- |
+| Public Client          | Off (confidential web client)                                   |
+| Grant / PKCE           | Authorization Code with PKCE `S256`                             |
+| Scope                  | `openid` only (no `offline_access` or refresh requests)         |
+| Callback URL           | `<ORIGIN>/auth/callback`                                        |
+| Logout Callback URL    | `<ORIGIN>/auth/logged-out`                                      |
+| Auth env vars required | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `ORIGIN` |
+| Auth env vars optional | None                                                            |
 
-Set `ORIGIN` to the final public HTTPS origin. No production origin is committed; if production uses `https://stocks.example.com`, register callback URL `https://stocks.example.com/auth/callback` and post-logout URL `https://stocks.example.com/auth/logged-out`. The application does not implement back-channel logout.
-
-The app requests only the `openid` scope, never requests `offline_access`, and never performs refresh requests. Access and refresh tokens are discarded after the code exchange; only the raw ID token remains in the server-side session, solely as `id_token_hint`, and is deleted with that session. The browser cookie contains only a random opaque token whose hash is stored in PostgreSQL. Sessions have a 24-hour sliding idle timeout extended only by explicit same-origin signals from trusted pointer, keyboard, or click activity—not navigation, probes, polling, prefetch, or passive traffic—and a fixed seven-day absolute lifetime.
-
-Manual provider/deployment handoff:
-
-1. Create a confidential web application with Public Client Off, Authorization Code enabled, and the exact callback and post-logout URLs derived from `ORIGIN` above.
-2. Ensure discovery advertises PKCE `S256` and `end_session_endpoint`.
-3. Apply the provider's access policy to admit only the administrator or administrators; do not reproduce that policy with application claims.
-4. Set the required environment variables in the deployment secret manager, run `pnpm db:migrate`, and deploy. The migration removes obsolete local-account/session records without changing dashboard data or Massive API behavior.
-
-## Development
-
-Install dependencies:
-
-```bash
-pnpm install
-```
-
-Start the local PostgreSQL database with Podman:
-
-```bash
-podman run \
-  --name postgres-sveltekit \
-  --env-file .env \
-  --publish 5432:5432 \
-  --volume postgres-sveltekit-data:/var/lib/postgresql/data \
-  --detach \
-  postgres:18-alpine
-```
-
-Run migrations and start the app:
-
-```bash
-pnpm db:migrate
-pnpm dev
-```
-
-Useful commands:
-
-```bash
-pnpm check
-pnpm lint
-pnpm test
-pnpm build
-pnpm db:generate
-pnpm db:migrate
-```
-
-## Deployment
-
-Build command:
-
-```bash
-pnpm build
-```
-
-Runtime command:
-
-```bash
-node build
-```
-
-The project uses SvelteKit adapter-node, so production output is written to `build/`. Provide the environment variables listed above in the hosting platform. In production, do not rely on a checked-in `.env` file; set variables in the platform UI or secret manager.
-
-The server startup hook runs Drizzle migrations before handling requests. You can still run `pnpm db:migrate` manually during deployment if your platform supports a pre-deploy command; it is idempotent with the startup migration.
-
-For Coolify/Railpack deployments:
-
-- Base directory: repository root
-- Install, build, and start commands: leave empty; Railpack installs and builds with the pnpm version from `packageManager`, and `railpack.json` starts `node build`
-- Publish directory: leave empty for adapter-node
-- Set `DATABASE_URL`, `MASSIVE_API_KEY`, `ORIGIN`, `OIDC_ISSUER`, `OIDC_CLIENT_ID`, and `OIDC_CLIENT_SECRET`.
-- Ensure the PostgreSQL database is provisioned separately and reachable from the app container
-
-Set `ORIGIN` to the final public HTTPS URL and keep it available at build time (Coolify's default): the build embeds it as SvelteKit's `paths.origin`, which CSRF checks use behind the reverse proxy.
-
-## Verification
-
-Before finishing changes, run:
-
-```bash
-pnpm check
-pnpm lint
-pnpm build
-pnpm db:migrate
-```
+- Provider discovery must advertise PKCE `S256` and `end_session_endpoint`. Back-channel logout is not implemented.
+- Enforce administrator-only access in the OIDC provider's policy; do not replicate access rules with application claims.
+- Access and refresh tokens are discarded after code exchange. PostgreSQL stores a hashed opaque session token and the raw ID token (used only as `id_token_hint` on logout).
+- Sessions have a 24-hour sliding idle timeout (extended only by trusted same-origin pointer, keyboard, or click activity) and a fixed 7-day absolute lifetime.
 
 ## Coolify Deployment
 
-- **Build Pack**: Railpack
-- **Base Directory**: `/`
+- **Build Pack**: Railpack (`railpack.json` sets `node build`; `engines.node` and `packageManager` in `package.json` pin Node `26.x` and pnpm `12.21.0`). Do **not** set `RAILPACK_NODE_VERSION` in Coolify.
+- **Base Directory**: `/` (leave install, build, start, and publish directories empty in Coolify).
+- **Database**: Provision PostgreSQL separately and ensure it is reachable from the app container. The server startup hook runs Drizzle migrations automatically before handling requests (`pnpm db:migrate` is also idempotent).
+- **Environment Variables**: Set all six required variables (`DATABASE_URL`, `MASSIVE_API_KEY`, `ORIGIN`, `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`) in Coolify; no optional variables exist. Keep `ORIGIN` available at build time so SvelteKit embeds it as `paths.origin` for CSRF checks.
+- **Standalone Node**: Outside Coolify, build with `pnpm build` and run with `node build`.
 
-Railpack detects the install and build commands, and `railpack.json` sets the start command. Node is pinned via `engines.node` and pnpm via `packageManager` in `package.json` — do **not** set `RAILPACK_NODE_VERSION` in Coolify environment variables.
-
-- **Environment Variables**
-  - **Required**
-    - `DATABASE_URL` — PostgreSQL connection string
-    - `MASSIVE_API_KEY` — Massive.com API key
-    - `ORIGIN` — Public HTTPS URL of the deployed app
-    - `OIDC_ISSUER` — OIDC issuer URL used for provider discovery
-    - `OIDC_CLIENT_ID` — Confidential client identifier
-    - `OIDC_CLIENT_SECRET` — Confidential client secret
-  - **Optional**
+[agents]: AGENTS.md
