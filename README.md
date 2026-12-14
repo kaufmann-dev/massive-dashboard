@@ -84,7 +84,7 @@ Massive Dashboard shows its own sign-in screen and initiates an OIDC Authorizati
 
 ## Coolify Deployment
 
-- **Build Pack**: Railpack (`railpack.json` sets `node build`; `engines.node` and `packageManager` in `package.json` pin Node `26.x` and pnpm `12.21.0`). Do **not** set `RAILPACK_NODE_VERSION` in Coolify.
+- **Build Pack**: Railpack (`railpack.json` sets `node build`; `engines.node` and `packageManager` in `package.json` pin Node `26.x` and pnpm `12.29.0`). Do **not** set `RAILPACK_NODE_VERSION` in Coolify.
 - **Base Directory**: `/` (leave install, build, start, and publish directories empty in Coolify).
 - **Database**: Provision PostgreSQL separately and ensure it is reachable from the app container. The server startup hook runs Drizzle migrations automatically before handling requests (`pnpm db:migrate` is also idempotent).
 - **Environment Variables**: Set all six required variables (`DATABASE_URL`, `MASSIVE_API_KEY`, `ORIGIN`, `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`) in Coolify; no optional variables exist. Keep `ORIGIN` available at build time so SvelteKit embeds it as `paths.origin` for CSRF checks.
