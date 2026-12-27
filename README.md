@@ -19,10 +19,10 @@ Requires Node `26.x`, `pnpm`, Podman (or another PostgreSQL 18 instance), a Mass
 
    ```bash
    podman run \
-     --name postgres-sveltekit \
+     --name massive-dashboard-postgres \
      --env-file .env \
-     --publish 5432:5432 \
-     --volume postgres-sveltekit-data:/var/lib/postgresql/data \
+     --publish 5438:5432 \
+     --volume massive-dashboard-postgres-data:/var/lib/postgresql \
      --detach \
      postgres:18-alpine
    ```
