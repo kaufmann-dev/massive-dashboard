@@ -36,7 +36,7 @@ pnpm drizzle-kit migrate     # Execute migrations
 - **Database**: Drizzle with PostgreSQL
 - **Auth**: Generic confidential OIDC via `openid-client`, with PostgreSQL-backed opaque sessions
 - **Forms**: Superforms and Zod
-- **Email**: Resend and `better-svelte-email`
+- **Email**: Resend and `better-svelte-email` when email is implemented (not installed)
 - **i18n**: Paraglide
 - **Testing**: Vitest
 
@@ -192,7 +192,7 @@ Avoid these legacy Svelte features in new or refactored code:
   - _Guard_: `src/hooks.server.ts`
   - _Routes_: `src/routes/auth/`
 - **Forms**: Always use Superforms with Zod. Follow the chain: `zod schema -> superforms -> formsnap -> shadcn-svelte form components`. Use `Form.Field`, `Form.Control`, and shadcn error components rather than ad hoc markup.
-- **Email**: Use `better-svelte-email` for templates and Resend for delivery. Render components in server-only code, and send both HTML and plain text.
+- **Email**: Use `better-svelte-email` for templates and Resend for delivery when email is implemented (neither is installed). Render components in server-only code, and send both HTML and plain text.
   ```ts
   import Renderer, { toPlainText } from 'better-svelte-email/render';
   const html = await new Renderer().render(EmailTemplate, { props });
