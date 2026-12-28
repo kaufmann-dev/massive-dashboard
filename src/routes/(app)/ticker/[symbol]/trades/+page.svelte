@@ -23,7 +23,7 @@
 			{#if !data.lastTrade.ok}
 				<PlanGate message={data.lastTrade.gatedMessage} />
 			{:else if data.lastTrade.data.results}
-				{@const trade = data.lastTrade.data.results}
+				{const trade = $derived(data.lastTrade.data.results)}
 				<dl class="grid grid-cols-3 gap-4 text-sm">
 					<div>
 						<dt class="text-muted-foreground">Price</dt>
@@ -56,7 +56,7 @@
 			{#if !data.lastQuote.ok}
 				<PlanGate message={data.lastQuote.gatedMessage} />
 			{:else if data.lastQuote.data.results}
-				{@const quote = data.lastQuote.data.results}
+				{const quote = $derived(data.lastQuote.data.results)}
 				<dl class="grid grid-cols-3 gap-4 text-sm">
 					<div>
 						<dt class="text-muted-foreground">Bid</dt>
